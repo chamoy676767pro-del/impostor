@@ -35,9 +35,6 @@ button:focus-visible,input:focus-visible{outline:3px solid #ffcf4a;outline-offse
 #clueBox button{width:auto;margin:0;padding:.8rem 1rem}
 #copy{width:auto;padding:.55rem 1rem;font-size:.95rem}
 #music{width:auto;padding:.55rem 1rem;font-size:.95rem}
-#voice{display:grid;gap:.4rem;margin:1rem 0}
-#voice button{margin:0}
-#voiceStatus{font-size:.9rem;color:#ffffffb8}
 #chat{margin:1.5rem 0 0;padding:1rem;border:1px solid #ffffff20;border-radius:16px;background:#ffffff0d}
 #chat h2{margin:.1rem 0 .7rem;font-size:1.2rem}
 #messages{display:grid;gap:.5rem;max-height:14rem;overflow:auto;margin-bottom:.7rem}
@@ -65,11 +62,6 @@ button:focus-visible,input:focus-visible{outline:3px solid #ffcf4a;outline-offse
 <button id="enter">Unirme</button>
 </div>
 <div id="word" role="button" tabindex="0" aria-label="Mostrar u ocultar la carta" hidden></div>
-<section id="voice" aria-label="Voz de la sala" hidden>
-  <button id="voiceToggle" type="button">Activar voz</button>
-  <span id="voiceStatus" aria-live="polite">Activa el micrófono para hablar con los demás.</span>
-  <div id="voiceAudio"></div>
-</section>
 <div id="clueBox" hidden>
   <input id="clueInput" maxlength="30" placeholder="Escribe una palabra" aria-label="Palabra relacionada">
   <button class="main" id="clueSend">Enviar</button>
@@ -155,8 +147,6 @@ const W=[
 const $=i=>document.getElementById(i),PRE="impostor-juego-";
 const r=n=>Math.floor(Math.random()*n);
 let send,view,hide=false,lastClueTurn="",audioContext=null,musicTimer=null,musicStep=0;
-let peer=null,localStream=null,voicePeers=[],pendingCalls=[];
-const voiceCalls=new Map(),voiceAudioElements=new Map();
 const players=new Map(),game={phase:"lobby",ids:[],turn:0,clues:{},chat:[]};
 let code="";
 
@@ -166,7 +156,6 @@ function busy(b){$("create").disabled=$("enter").disabled=b}
 // ----- Anfitrión: guarda la partida y envía a cada uno solo su carta -----
 function broadcast(){
   const active=game.ids.filter(i=>players.has(i));
-  const voicePeerIds=[...players.values()].map(player=>player.voicePeerId).filter(Boolean);
   const votes=active.map(i=>players.get(i).vote).filter(Boolean);
   const count=id=>votes.filter(v=>v===id).length;
   const top=Math.max(0,...game.ids.map(count));
@@ -187,7 +176,6 @@ function broadcast(){
       list:shown.map(i=>({id:i,name:players.get(i).name+(game.phase==="end"?`: ${count(i)} votos`:"")})),
       clues:active.map(i=>({id:i,name:players.get(i).name,word:game.clues[i]})).filter(c=>c.word),
       chat:game.chat.slice(-50),
-      voicePeers:voicePeerIds.filter(peerId=>peerId!==p.voicePeerId),
       current,
       turnNumber:game.turn,
       voting:game.turn>=active.length,
@@ -263,25 +251,22 @@ $("create").onclick=()=>{
   code=Array.from({length:5},()=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[r(31)]).join("");
   if(typeof Peer==="undefined"){busy(false);$("info").textContent="No se pudo cargar el servicio de conexión. Recarga la página.";return}
   const roomPeer=new Peer(PRE+code);
-  setupVoicePeer(roomPeer);
   roomPeer.on("error",error=>{
     busy(false);
     $("info").textContent=error.type==="unavailable-id"?"Ese código ya está ocupado. Intenta crear otra sala.":"No se pudo crear la sala. Comprueba tu conexión e inténtalo de nuevo.";
   });
-  roomPeer.on("open",()=>{players.set("host",{name:n,vote:"",voicePeerId:roomPeer.id});send=m=>{
+  roomPeer.on("open",()=>{players.set("host",{name:n,vote:""});send=m=>{
     if(m.to)vote("host",m.to);
     if(m.clue)clue("host",m.clue);
     if(m.chat)chat("host",m.chat);
-    if(m.voice)broadcast();
   };broadcast()});
   roomPeer.on("connection",conn=>{
     conn.on("data",m=>{
       if(!m||typeof m!=="object")return;
-      if(m.join&&!players.has(conn.peer)){players.set(conn.peer,{name:String(m.join).slice(0,20),vote:"",conn,voicePeerId:conn.peer});broadcast()}
+      if(m.join&&!players.has(conn.peer)){players.set(conn.peer,{name:String(m.join).slice(0,20),vote:"",conn});broadcast()}
       else if(m.to)vote(conn.peer,m.to);
       else if(m.clue)clue(conn.peer,m.clue);
       else if(m.chat)chat(conn.peer,m.chat);
-      else if(m.voice)broadcast();
     });
     conn.on("close",()=>removePlayer(conn.peer));
   });
@@ -294,11 +279,10 @@ $("enter").onclick=()=>{
   if(typeof Peer==="undefined"){busy(false);$("info").textContent="No se pudo cargar el servicio de conexión. Recarga la página.";return}
   $("info").textContent="Conectando…";
   const guestPeer=new Peer();
-  setupVoicePeer(guestPeer);
   let failed=false;
   const fail=()=>{
     if(failed)return;
-    failed=true;busy(false);stopVoice();$("voice").hidden=$("chat").hidden=true;$("join").hidden=false;$("word").hidden=$("next").hidden=true;
+    failed=true;busy(false);$("chat").hidden=true;$("join").hidden=false;$("word").hidden=$("next").hidden=true;
     $("clueBox").hidden=true;$("clues").replaceChildren();$("list").replaceChildren();
     $("info").textContent="Se perdió la conexión con la sala. Revisa el código e inténtalo de nuevo.";
     guestPeer.destroy();
@@ -318,9 +302,7 @@ function render(v){
   $("join").hidden=true;$("info").textContent=v.info;
   $("copy").hidden=v.me!=="host"||!code;
   $("copy").textContent="Copiar enlace de invitación";
-  $("voice").hidden=false;$("chat").hidden=false;
-  voicePeers=v.voicePeers||[];
-  syncVoicePeers();
+  $("chat").hidden=false;
   $("word").hidden=!v.card;$("word").textContent=hide?"Toca para ver tu carta":v.card;
   $("clueBox").hidden=!(v.phase==="play"&&v.current===v.me);
   const clueTurn=v.phase==="play"&&v.current===v.me?`${v.current}:${v.turnNumber}`:"";
@@ -346,92 +328,6 @@ function render(v){
   $("next").hidden=v.me!=="host";$("next").disabled=!v.canNext;
   $("next").textContent=v.phase==="play"?"Revelar impostor":v.phase==="end"?"Nueva ronda":"Empezar ronda";
 }
-function setupVoicePeer(currentPeer){
-  peer=currentPeer;
-  currentPeer.on("call",call=>{
-    if(localStream)acceptVoiceCall(call);
-    else{
-      pendingCalls.push(call);
-      call.on("close",()=>{pendingCalls=pendingCalls.filter(pending=>pending!==call)});
-    }
-  });
-}
-function trackVoiceCall(call){
-  voiceCalls.set(call.peer,call);
-  call.on("stream",stream=>{
-    let audio=voiceAudioElements.get(call.peer);
-    if(!audio){
-      audio=document.createElement("audio");
-      audio.autoplay=true;audio.playsInline=true;
-      voiceAudioElements.set(call.peer,audio);
-      $("voiceAudio").append(audio);
-    }
-    audio.srcObject=stream;
-    audio.play().catch(error=>{
-      $("voiceStatus").textContent="No se pudo reproducir el audio; revisa el volumen o los permisos del navegador.";
-      console.error("No se pudo reproducir el audio de voz:",error);
-    });
-    $("voiceStatus").textContent="Voz activa. Estás conectado al audio de la sala.";
-  });
-  const remove=()=>{
-    voiceCalls.delete(call.peer);
-    voiceAudioElements.get(call.peer)?.remove();
-    voiceAudioElements.delete(call.peer);
-    if(localStream&&voiceCalls.size===0)$("voiceStatus").textContent="Micrófono activo; esperando a los demás.";
-  };
-  call.on("close",remove);
-  call.on("error",error=>{console.error("Falló una conexión de voz:",error);remove()});
-}
-function acceptVoiceCall(call){
-  if(voiceCalls.has(call.peer)){call.close();return}
-  call.answer(localStream);
-  trackVoiceCall(call);
-}
-function syncVoicePeers(){
-  if(!localStream||!peer?.open)return;
-  voicePeers.forEach(remoteId=>{
-    if(peer.id<remoteId&&!voiceCalls.has(remoteId)){
-      const call=peer.call(remoteId,localStream);
-      if(call)trackVoiceCall(call);
-    }
-  });
-}
-function updateVoiceButton(){
-  const active=Boolean(localStream);
-  $("voiceToggle").textContent=active?"Desactivar voz":"Activar voz";
-  $("voiceToggle").classList.toggle("on",active);
-}
-async function startVoice(){
-  if(!navigator.mediaDevices?.getUserMedia){
-    $("voiceStatus").textContent="El navegador no permite usar el micrófono. Abre el juego con HTTPS.";
-    return;
-  }
-  try{
-    localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
-  }catch(error){
-    localStream=null;
-    $("voiceStatus").textContent="No se pudo activar el micrófono. Revisa los permisos del navegador.";
-    console.error("No se pudo activar el micrófono:",error);
-    return;
-  }
-  pendingCalls.splice(0).forEach(call=>acceptVoiceCall(call));
-  updateVoiceButton();
-  $("voiceStatus").textContent="Micrófono activo; esperando a los demás.";
-  syncVoicePeers();
-  if(send)send({voice:true});
-}
-function stopVoice(){
-  pendingCalls.splice(0).forEach(call=>call.close());
-  voiceCalls.forEach(call=>call.close());
-  voiceCalls.clear();
-  voiceAudioElements.clear();
-  $("voiceAudio").replaceChildren();
-  if(localStream)localStream.getTracks().forEach(track=>track.stop());
-  localStream=null;
-  updateVoiceButton();
-  $("voiceStatus").textContent="Activa el micrófono para hablar con los demás.";
-}
-$("voiceToggle").onclick=()=>localStream?stopVoice():void startVoice();
 $("chatSend").onclick=()=>{
   const text=$("chatInput").value.trim();
   if(!text)return;
@@ -546,8 +442,6 @@ document.addEventListener("keydown",startMusicOnFirstInteraction);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stopMusic()});
 window.addEventListener("pagehide",stopMusic);
 window.addEventListener("beforeunload",stopMusic);
-window.addEventListener("pagehide",stopVoice);
-window.addEventListener("beforeunload",stopVoice);
 </script>
 </body>
 </html>
