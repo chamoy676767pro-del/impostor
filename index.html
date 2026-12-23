@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>El impostor</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -10%,#794bb0,#261440 55%,#160c2d);color:#fff;font:600 1.05rem system-ui,sans-serif;text-align:center}
+main{width:min(100%,38rem);margin:auto;padding:clamp(1rem,5vw,2rem) 1rem 3rem}
+h1{font-size:clamp(2.4rem,12vw,3.6rem);margin:.4rem 0 .75rem;text-shadow:0 5px 0 #c4356f}
+.cast{display:flex;justify-content:center;align-items:flex-end;gap:.5rem}
+.cast span{width:56px;height:64px;border-radius:50% 50% 14px 14px;background:radial-gradient(circle at 34% 42%,#1d1038 5px,#fff 6px 10px,#0000 11px),radial-gradient(circle at 66% 42%,#1d1038 5px,#fff 6px 10px,#0000 11px),#35b8a6}
+.cast span:nth-child(2){width:76px;height:90px;background-color:#e0568f}
+button,input{transition:transform .15s ease,background-color .15s ease,box-shadow .15s ease}
+input,button{font:inherit;width:100%;padding:.8rem;margin-bottom:.7rem;border:0;border-radius:18px;background:#ffffff1c;color:#fff}
+input{border:1px solid #ffffff35}
+input::placeholder{color:#ffffffa6}
+button{cursor:pointer;box-shadow:0 4px 0 #10082055}
+button:hover:not(:disabled){transform:translateY(-2px);background-color:#ffffff30}
+button:active:not(:disabled){transform:translateY(1px);box-shadow:0 1px 0 #10082055}
+button:disabled{cursor:not-allowed;opacity:.55;box-shadow:none}
+button:focus-visible,input:focus-visible{outline:3px solid #ffcf4a;outline-offset:3px}
+.main,button.on{background:#ffcf4a;color:#1d1038}
+.main:hover:not(:disabled),button.on:hover:not(:disabled){background:#ffdc76}
+#info{min-height:3.25rem;padding:.8rem 1rem;margin:.5rem auto 1rem;border:1px solid #ffffff20;border-radius:16px;background:#ffffff0d;line-height:1.45}
+#join{display:grid;gap:.15rem}
+#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.6rem;margin:1rem 0}
+#list button{margin:0;overflow-wrap:anywhere}
+#word{background:#fff;color:#1d1038;border:6px double #c4356f;border-radius:18px;padding:2rem 1rem;font-size:1.5rem;margin-bottom:1rem;cursor:pointer}
+#clues{display:grid;gap:.6rem;margin:1rem 0}
+.clue{background:#ffffff12;border:1px solid #ffffff20;border-radius:14px;padding:.8rem;text-align:left;overflow-wrap:anywhere}
+#clueBox{display:grid;grid-template-columns:1fr auto;gap:.6rem;margin-bottom:1rem}
+#clueBox input{margin:0}
+#clueBox button{width:auto;margin:0;padding:.8rem 1rem}
+#copy{width:auto;padding:.55rem 1rem;font-size:.95rem}
+#music{width:auto;padding:.55rem 1rem;font-size:.95rem}
+#voice{display:grid;gap:.4rem;margin:1rem 0}
+#voice button{margin:0}
+#voiceStatus{font-size:.9rem;color:#ffffffb8}
+#chat{margin:1.5rem 0 0;padding:1rem;border:1px solid #ffffff20;border-radius:16px;background:#ffffff0d}
+#chat h2{margin:.1rem 0 .7rem;font-size:1.2rem}
+#messages{display:grid;gap:.5rem;max-height:14rem;overflow:auto;margin-bottom:.7rem}
+.message{padding:.6rem .75rem;border-radius:12px;background:#ffffff12;text-align:left;overflow-wrap:anywhere}
+#chatBox{display:grid;grid-template-columns:1fr auto;gap:.5rem}
+#chatBox input,#chatBox button{margin:0}
+#chatBox button{width:auto}
+#next{margin-top:.3rem}
+[hidden]{display:none!important}
+@media(max-width:24rem){#clueBox,#chatBox{grid-template-columns:1fr}#clueBox button,#chatBox button{width:100%}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<div class="cast" aria-hidden="true"><span></span><span></span><span></span></div>
+<h1>El impostor</h1>
+<button id="music" type="button" aria-pressed="false">♫ Música: se activa al jugar</button>
+<p id="info" aria-live="polite">Uno de ustedes está fingiendo.</p>
+<button id="copy" hidden>Copiar enlace de invitación</button>
+<div id="join">
+<input id="name" maxlength="20" placeholder="¿Cómo te llaman?" aria-label="Nombre" autocomplete="nickname">
+<button class="main" id="create">Crear sala</button>
+<input id="code" maxlength="5" placeholder="Código de sala" aria-label="Código de sala" autocomplete="off" autocapitalize="characters">
+<button id="enter">Unirme</button>
+</div>
+<div id="word" role="button" tabindex="0" aria-label="Mostrar u ocultar la carta" hidden></div>
+<section id="voice" aria-label="Voz de la sala" hidden>
+  <button id="voiceToggle" type="button">Activar voz</button>
+  <span id="voiceStatus" aria-live="polite">Activa el micrófono para hablar con los demás.</span>
+  <div id="voiceAudio"></div>
+</section>
+<div id="clueBox" hidden>
+  <input id="clueInput" maxlength="30" placeholder="Escribe una palabra" aria-label="Palabra relacionada">
+  <button class="main" id="clueSend">Enviar</button>
+</div>
+<div id="clues" aria-label="Pistas de la ronda" aria-live="polite"></div>
+<div id="list" aria-label="Jugadores"></div>
+<section id="chat" aria-label="Chat de la sala" hidden>
+  <h2>Chat de la sala</h2>
+  <div id="messages" role="log" aria-live="polite"></div>
+  <div id="chatBox">
+    <input id="chatInput" maxlength="200" placeholder="Escribe un mensaje" aria-label="Mensaje">
+    <button class="main" id="chatSend" type="button">Enviar</button>
+  </div>
+</section>
+<p><button class="main" id="next" hidden></button></p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+const W=[
+  "Playa","Hospital","Cumpleaños","Pizza","Aeropuerto","Dentista","Boda","Cine","Fútbol","Ceviche",
+  "Biblioteca","Circo","Volcán","Supermercado","Fantasma","Guitarra","Astronauta","Gimnasio","Mercado","Carnaval",
+  "Escuela","Universidad","Restaurante","Panadería","Farmacia","Museo","Zoológico","Acuario","Estadio","Teatro",
+  "Parque","Bosque","Desierto","Montaña","Isla","Río","Lago","Cascada","Cueva","Glaciar",
+  "Castillo","Hotel","Camping","Granja","Fábrica","Estación","Puerto","Metro","Autobús","Tren",
+  "Avión","Barco","Bicicleta","Motocicleta","Taxi","Cohete","Submarino","Camión","Helicóptero","Patineta",
+  "Perro","Gato","Caballo","Elefante","Jirafa","León","Tigre","Pingüino","Delfín","Tortuga",
+  "Mariposa","Abeja","Pulpo","Tiburón","Canguro","Koala","Cocodrilo","Búho","Loro","Flamenco",
+  "Manzana","Plátano","Naranja","Sandía","Fresa","Uva","Piña","Mango","Aguacate","Coco",
+  "Hamburguesa","Tacos","Enchiladas","Sushi","Pasta","Lasaña","Empanada","Tamal","Arepa","Paella",
+  "Chocolate","Helado","Pastel","Galleta","Palomitas","Panqueques","Donas","Queso","Sopa","Ensalada",
+  "Café","Té","Limonada","Chocolate caliente","Jugo","Agua de coco","Batido","Malteada","Refresco","Atole",
+  "Guitarra","Piano","Batería","Violín","Tambor","Trompeta","Flauta","Acordeón","Micrófono","Maracas",
+  "Película","Concierto","Ópera","Ballet","Museo de arte","Feria","Festival","Desfile","Karaoke","Videojuego",
+  "Fútbol","Baloncesto","Béisbol","Tenis","Voleibol","Natación","Boxeo","Surf","Esquí","Patinaje",
+  "Yoga","Ajedrez","Damas","Dominó","Cartas","Rompecabezas","Escondidas","Carrera","Maratón","Boliche",
+  "Doctor","Bombero","Maestra","Cocinero","Astronauta","Detective","Payaso","Mago","Peluquero","Fotógrafo",
+  "Jardín","Azotea","Cocina","Dormitorio","Baño","Sala","Garaje","Balcón","Biblioteca escolar","Taller",
+  "Reloj","Teléfono","Computadora","Cámara","Televisión","Audífonos","Linterna","Paraguas","Mochila","Maleta",
+  "Sombrero","Bufanda","Guantes","Zapatos","Botas","Lentes","Reloj de arena","Brújula","Mapa","Llave",
+  "Luna","Sol","Estrella","Planeta","Cometa","Arcoíris","Tormenta","Huracán","Terremoto","Eclipse",
+  "Nieve","Lluvia","Viento","Trueno","Relámpago","Nube","Neblina","Aurora boreal","Marea","Tornado",
+  "Pirata","Vampiro","Hada","Dragón","Unicornio","Robot","Sirena","Momia","Zombi","Superhéroe",
+  "Rey","Reina","Princesa","Caballero","Explorador","Inventora","Científico","Pintora","Bailarín","Cantante",
+  "Navidad","Halloween","Año Nuevo","Día de Muertos","Pascua","San Valentín","Día de la Madre","Independencia","Graduación","Vacaciones",
+  "México","Argentina","Colombia","Perú","Chile","España","Japón","Brasil","Egipto","Italia",
+  "Torre Eiffel","Pirámides","Machu Picchu","Gran Muralla","Estatua de la Libertad","Taj Mahal","Coliseo","Chichén Itzá","Big Ben","Monte Everest",
+  "Semáforo","Puente","Túnel","Fuente","Monumento","Rascacielos","Catedral","Faro","Pirámide","Muralla",
+  "Dentista","Veterinaria","Gimnasio","Spa","Barbería","Lavandería","Correo","Banco","Juzgado","Estación de bomberos",
+  "Impresora","Teclado","Ratón","Control remoto","Ventilador","Refrigerador","Licuadora","Tostadora","Aspiradora","Lavadora",
+  "Flor","Rosa","Girasol","Cactus","Árbol","Palmera","Hongo","Hoja","Semilla","Orquídea",
+  "Cartera","Moneda","Anillo","Collar","Ramo","Regalo","Globo","Vela","Caja","Candado",
+  "Pijama","Disfraz","Uniforme","Delantal","Traje","Vestido","Corbata","Corona","Máscara","Capa",
+  "Playa","Acantilado","Cementerio","Laberinto","Cabaña","Cafetería","Panadería","Heladería","Mercado nocturno","Parque acuático",
+  "Cohete espacial","Estación espacial","Laboratorio","Observatorio","Museo de ciencias","Planetario","Aula","Patio escolar","Guardería","Campamento",
+  "Bola de nieve","Burbujas","Cometa de papel","Cometa espacial","Trompo","Yoyó","Canicas","Cometa de playa","Cometa de colores",
+  "Quesadilla","Tortilla","Chilaquiles","Pozole","Guacamole","Churros","Flan","Gelatina","Mole","Elote",
+  "Croissant","Waffles","Brownie","Cupcake","Mermelada","Palomitas dulces","Puré de papa","Hot dog","Nachos","Sándwich",
+  "Cereal","Miel","Mantequilla","Yogur","Tocino","Omelet","Arroz","Frijoles","Papas fritas","Salsa picante",
+  "Durazno","Pera","Cereza","Limón","Mandarina","Papaya","Guayaba","Kiwi","Granada","Melón",
+  "Pepino","Zanahoria","Brócoli","Coliflor","Lechuga","Espinaca","Calabaza","Elote amarillo","Cebolla","Ajo",
+  "Tiburón martillo","Ballena","Orca","Foca","Lobo","Zorro","Oso polar","Panda","Rinoceronte","Hipopótamo",
+  "Ardilla","Mapache","Erizo","Castor","Camello","Llama","Cebra","Pavo real","Cisne","Colibrí",
+  "Hormiga","Araña","Escorpión","Saltamontes","Catarina","Caracol","Medusa","Estrella de mar","Caballito de mar","Langosta",
+  "Chef","Panadero","Carpintera","Electricista","Albañil","Enfermera","Piloto","Marinero","Astrónoma","Periodista",
+  "Abogada","Jardinero","Mecánico","Pintor","Rescatista","Guardia","Músico","Escultora","Diseñador","Cartero",
+  "Alberca","Cancha de tenis","Pista de hielo","Pista de carreras","Campo de golf","Cancha de básquetbol","Gimnasio escolar","Cine al aire libre","Parque de diversiones","Casa embrujada",
+  "Pueblo","Ciudad","Capital","Vecindario","Plaza","Callejón","Carretera","Frontera","Aduana","Embajada",
+  "Valle","Cañón","Selva","Sabana","Pantano","Arrecife","Bahía","Península","Cráter","Cima",
+  "Cabaña del árbol","Casa rodante","Faro antiguo","Molino de viento","Invernadero","Invernadero tropical","Tienda de campaña","Casa del árbol","Establo","Gallinero",
+  "Cuaderno","Lápiz","Pluma","Borrador","Regla","Tijeras","Pegamento","Pincel","Acuarela","Pizarrón",
+  "Termómetro","Estetoscopio","Jeringa","Venda","Muletas","Silla de ruedas","Casco","Chaleco salvavidas","Extintor","Botiquín",
+  "Cubo","Pala","Rastrillo","Manguera","Carretilla","Maceta","Regadera","Cortacésped","Tijeras de podar","Espantapájaros",
+  "Elevador","Escalera","Puerta giratoria","Quiosco","Quiosco de música","Parada de autobús","Peaje","Estacionamiento","Aeródromo","Terminal",
+  "Trompo de madera","Avión de papel","Barco de papel","Muñeca","Oso de peluche","Bloques de construcción","Títeres","Casa de muñecas","Lego","Pista de autos",
+  "Búsqueda del tesoro","Fiesta de pijamas","Día de campo","Noche de películas","Concurso de talentos","Desayuno","Cena familiar","Recreo","Clase de música","Excursión",
+  "Cascabel","Campana","Silbato","Cencerro","Xilófono","Arpa","Clarinete","Saxofón","Castañuelas","Ukulele",
+  "Cueva de hielo","Cueva submarina","Isla desierta","Bosque encantado","Pueblo fantasma","Ciudad subterránea","Torre de vigilancia","Ruinas antiguas","Templo","Mercado flotante",
+  "Cinturón","Calcetines","Sandalias","Impermeable","Chamarra","Sudadera","Delantal de cocina","Mallas","Pantalones cortos","Camisa hawaiana",
+  "Papel picado","Piñata","Máscara de lucha","Alebrije","Sombrero de charro","Maracas de colores","Ofrenda","Rebozo","Sarape","Huipil",
+  "Planeta Marte","Planeta Saturno","Vía Láctea","Agujero negro","Meteorito","Satélite","Telescopio","Traje espacial","Casco de astronauta","Cápsula espacial",
+  "Tromba marina","Lluvia de estrellas","Manto de niebla","Rocío","Ola gigante","Duna","Bosque de bambú","Campo de lavanda","Pradera","Acantilado marino"
+];
+const $=i=>document.getElementById(i),PRE="impostor-juego-";
+const r=n=>Math.floor(Math.random()*n);
+let send,view,hide=false,lastClueTurn="",audioContext=null,musicTimer=null,musicStep=0;
+let peer=null,localStream=null,voicePeers=[],pendingCalls=[];
+const voiceCalls=new Map(),voiceAudioElements=new Map();
+const players=new Map(),game={phase:"lobby",ids:[],turn:0,clues:{},chat:[]};
+let code="";
+
+function name(){const n=$("name").value.trim();if(!n)$("info").textContent="Escribe tu nombre primero.";return n}
+function busy(b){$("create").disabled=$("enter").disabled=b}
+
+// ----- Anfitrión: guarda la partida y envía a cada uno solo su carta -----
+function broadcast(){
+  const active=game.ids.filter(i=>players.has(i));
+  const voicePeerIds=[...players.values()].map(player=>player.voicePeerId).filter(Boolean);
+  const votes=active.map(i=>players.get(i).vote).filter(Boolean);
+  const count=id=>votes.filter(v=>v===id).length;
+  const top=Math.max(0,...game.ids.map(count));
+  const caught=top>0&&count(game.imp)===top&&game.ids.filter(i=>count(i)===top).length===1;
+  const shown=game.phase==="lobby"?[...players.keys()]:active;
+  players.forEach((p,id)=>{
+    const playing=game.ids.includes(id);
+    const current=game.phase==="play"&&game.turn<active.length?active[game.turn]:null;
+    let info=`Sala ${code}. Jugadores: ${players.size} (mínimo 2).`;
+    if(game.phase==="play"){
+      if(!playing)info="La partida ya comenzó. Espera a la próxima ronda para jugar.";
+      else if(game.turn<active.length)info=current===id?`Tu turno (${game.turn+1}/${active.length}): escribe una palabra relacionada.`:`Turno de ${players.get(current).name} (${game.turn+1}/${active.length}).`;
+      else info=`Todas las pistas están visibles. Voten (${votes.length}/${active.length}).`;
+    }
+    if(game.phase==="end")info=`El impostor era ${game.impName}. La palabra: ${W[game.word]}. ${caught?"¡Lo atraparon!":"¡El impostor gana!"}`;
+    const v={phase:game.phase,info,me:id,vote:p.vote,playing,
+      card:game.phase==="play"&&playing?(id===game.imp?"Eres el impostor":"La palabra es: "+W[game.word]):"",
+      list:shown.map(i=>({id:i,name:players.get(i).name+(game.phase==="end"?`: ${count(i)} votos`:"")})),
+      clues:active.map(i=>({id:i,name:players.get(i).name,word:game.clues[i]})).filter(c=>c.word),
+      chat:game.chat.slice(-50),
+      voicePeers:voicePeerIds.filter(peerId=>peerId!==p.voicePeerId),
+      current,
+      turnNumber:game.turn,
+      voting:game.turn>=active.length,
+      canNext:game.phase==="play"?game.turn>=active.length&&votes.length===active.length&&active.length>=2:players.size>=2};
+    p.conn?p.conn.send(v):render(v);
+  });
+}
+function vote(from,to){
+  if(game.phase==="play"&&game.turn>=game.ids.length&&game.ids.includes(from)&&game.ids.includes(to)&&from!==to){
+    players.get(from).vote=to;
+    broadcast();
+  }
+}
+function clue(from,word){
+  if(game.phase!=="play"||game.turn>=game.ids.length||game.ids[game.turn]!==from)return;
+  const clean=String(word).trim().slice(0,30);
+  if(!clean)return;
+  game.clues[from]=clean;
+  game.turn++;
+  broadcast();
+}
+function chat(from,text){
+  if(!players.has(from))return;
+  const clean=String(text).trim().slice(0,200);
+  if(!clean)return;
+  game.chat.push({name:players.get(from).name,text:clean});
+  if(game.chat.length>100)game.chat.shift();
+  broadcast();
+}
+function removePlayer(id){
+  players.delete(id);
+  const index=game.ids.indexOf(id);
+  if(game.phase==="play"&&index!==-1){
+    if(id===game.imp||game.ids.length<=2){
+      game.phase="lobby";
+      game.ids=[];game.turn=0;game.clues={};
+      players.forEach(p=>p.vote="");
+    }else{
+      if(index<game.turn)game.turn--;
+      game.ids=game.ids.filter(playerId=>playerId!==id);
+      delete game.clues[id];
+      players.forEach(p=>{if(p.vote===id)p.vote=""});
+      game.turn=Math.min(game.turn,game.ids.length);
+    }
+  }
+  broadcast();
+}
+function next(){
+  if(game.phase==="play"){
+    const active=game.ids.filter(id=>players.has(id));
+    const votes=active.filter(id=>players.get(id).vote);
+    if(game.turn<active.length||votes.length!==active.length)return;
+    game.phase="end";
+  }
+  else{
+    if(players.size<2)return;
+    game.ids=[...players.keys()];
+    game.imp=game.ids[r(game.ids.length)];
+    game.impName=players.get(game.imp).name;
+    game.word=r(W.length);
+    const others=game.ids.filter(id=>id!==game.imp);
+    for(let i=others.length-1;i>0;i--){
+      const j=r(i+1);[others[i],others[j]]=[others[j],others[i]];
+    }
+    game.ids=[...others,game.imp];
+    game.turn=0;game.clues={};game.phase="play";hide=false;
+    players.forEach(p=>p.vote="");
+  }
+  broadcast();
+}
+$("create").onclick=()=>{
+  const n=name();if(!n)return;busy(true);
+  code=Array.from({length:5},()=>"ABCDEFGHJKMNPQRSTUVWXYZ23456789"[r(31)]).join("");
+  if(typeof Peer==="undefined"){busy(false);$("info").textContent="No se pudo cargar el servicio de conexión. Recarga la página.";return}
+  const roomPeer=new Peer(PRE+code);
+  setupVoicePeer(roomPeer);
+  roomPeer.on("error",error=>{
+    busy(false);
+    $("info").textContent=error.type==="unavailable-id"?"Ese código ya está ocupado. Intenta crear otra sala.":"No se pudo crear la sala. Comprueba tu conexión e inténtalo de nuevo.";
+  });
+  roomPeer.on("open",()=>{players.set("host",{name:n,vote:"",voicePeerId:roomPeer.id});send=m=>{
+    if(m.to)vote("host",m.to);
+    if(m.clue)clue("host",m.clue);
+    if(m.chat)chat("host",m.chat);
+    if(m.voice)broadcast();
+  };broadcast()});
+  roomPeer.on("connection",conn=>{
+    conn.on("data",m=>{
+      if(!m||typeof m!=="object")return;
+      if(m.join&&!players.has(conn.peer)){players.set(conn.peer,{name:String(m.join).slice(0,20),vote:"",conn,voicePeerId:conn.peer});broadcast()}
+      else if(m.to)vote(conn.peer,m.to);
+      else if(m.clue)clue(conn.peer,m.clue);
+      else if(m.chat)chat(conn.peer,m.chat);
+      else if(m.voice)broadcast();
+    });
+    conn.on("close",()=>removePlayer(conn.peer));
+  });
+};
+
+// ----- Invitado -----
+$("enter").onclick=()=>{
+  const n=name(),c=$("code").value.trim().toUpperCase();if(!n||!c)return;busy(true);
+  if(!/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5}$/.test(c)){busy(false);$("info").textContent="El código debe tener 5 letras o números.";return}
+  if(typeof Peer==="undefined"){busy(false);$("info").textContent="No se pudo cargar el servicio de conexión. Recarga la página.";return}
+  $("info").textContent="Conectando…";
+  const guestPeer=new Peer();
+  setupVoicePeer(guestPeer);
+  let failed=false;
+  const fail=()=>{
+    if(failed)return;
+    failed=true;busy(false);stopVoice();$("voice").hidden=$("chat").hidden=true;$("join").hidden=false;$("word").hidden=$("next").hidden=true;
+    $("clueBox").hidden=true;$("clues").replaceChildren();$("list").replaceChildren();
+    $("info").textContent="Se perdió la conexión con la sala. Revisa el código e inténtalo de nuevo.";
+    guestPeer.destroy();
+  };
+  guestPeer.on("error",fail);
+  guestPeer.on("open",()=>{
+    const conn=guestPeer.connect(PRE+c,{reliable:true});
+    conn.on("open",()=>{send=m=>conn.send(m);conn.send({join:n})});
+    conn.on("data",render);
+    conn.on("close",fail);
+  });
+};
+
+// ----- Pantalla -----
+function render(v){
+  view=v;
+  $("join").hidden=true;$("info").textContent=v.info;
+  $("copy").hidden=v.me!=="host"||!code;
+  $("copy").textContent="Copiar enlace de invitación";
+  $("voice").hidden=false;$("chat").hidden=false;
+  voicePeers=v.voicePeers||[];
+  syncVoicePeers();
+  $("word").hidden=!v.card;$("word").textContent=hide?"Toca para ver tu carta":v.card;
+  $("clueBox").hidden=!(v.phase==="play"&&v.current===v.me);
+  const clueTurn=v.phase==="play"&&v.current===v.me?`${v.current}:${v.turnNumber}`:"";
+  if(clueTurn!==lastClueTurn)$("clueInput").value="";
+  lastClueTurn=clueTurn;
+  $("clues").replaceChildren(...v.clues.map(c=>{
+    const div=document.createElement("div");div.className="clue";
+    div.textContent=`${c.name}: ${c.word}`;
+    return div;
+  }));
+  $("messages").replaceChildren(...v.chat.map(m=>{
+    const div=document.createElement("div");div.className="message";
+    div.textContent=`${m.name}: ${m.text}`;
+    return div;
+  }));
+  $("messages").scrollTop=$("messages").scrollHeight;
+  $("list").replaceChildren(...v.list.map(p=>{
+    const b=document.createElement("button");b.textContent=p.name;
+    if(v.phase==="play"&&v.vote===p.id)b.className="on";
+    b.disabled=!(v.phase==="play"&&v.playing&&v.voting)||p.id===v.me;
+    b.onclick=()=>send({to:p.id});
+    return b}));
+  $("next").hidden=v.me!=="host";$("next").disabled=!v.canNext;
+  $("next").textContent=v.phase==="play"?"Revelar impostor":v.phase==="end"?"Nueva ronda":"Empezar ronda";
+}
+function setupVoicePeer(currentPeer){
+  peer=currentPeer;
+  currentPeer.on("call",call=>{
+    if(localStream)acceptVoiceCall(call);
+    else{
+      pendingCalls.push(call);
+      call.on("close",()=>{pendingCalls=pendingCalls.filter(pending=>pending!==call)});
+    }
+  });
+}
+function trackVoiceCall(call){
+  voiceCalls.set(call.peer,call);
+  call.on("stream",stream=>{
+    let audio=voiceAudioElements.get(call.peer);
+    if(!audio){
+      audio=document.createElement("audio");
+      audio.autoplay=true;audio.playsInline=true;
+      voiceAudioElements.set(call.peer,audio);
+      $("voiceAudio").append(audio);
+    }
+    audio.srcObject=stream;
+    audio.play().catch(error=>{
+      $("voiceStatus").textContent="No se pudo reproducir el audio; revisa el volumen o los permisos del navegador.";
+      console.error("No se pudo reproducir el audio de voz:",error);
+    });
+    $("voiceStatus").textContent="Voz activa. Estás conectado al audio de la sala.";
+  });
+  const remove=()=>{
+    voiceCalls.delete(call.peer);
+    voiceAudioElements.get(call.peer)?.remove();
+    voiceAudioElements.delete(call.peer);
+    if(localStream&&voiceCalls.size===0)$("voiceStatus").textContent="Micrófono activo; esperando a los demás.";
+  };
+  call.on("close",remove);
+  call.on("error",error=>{console.error("Falló una conexión de voz:",error);remove()});
+}
+function acceptVoiceCall(call){
+  if(voiceCalls.has(call.peer)){call.close();return}
+  call.answer(localStream);
+  trackVoiceCall(call);
+}
+function syncVoicePeers(){
+  if(!localStream||!peer?.open)return;
+  voicePeers.forEach(remoteId=>{
+    if(peer.id<remoteId&&!voiceCalls.has(remoteId)){
+      const call=peer.call(remoteId,localStream);
+      if(call)trackVoiceCall(call);
+    }
+  });
+}
+function updateVoiceButton(){
+  const active=Boolean(localStream);
+  $("voiceToggle").textContent=active?"Desactivar voz":"Activar voz";
+  $("voiceToggle").classList.toggle("on",active);
+}
+async function startVoice(){
+  if(!navigator.mediaDevices?.getUserMedia){
+    $("voiceStatus").textContent="El navegador no permite usar el micrófono. Abre el juego con HTTPS.";
+    return;
+  }
+  try{
+    localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+  }catch(error){
+    localStream=null;
+    $("voiceStatus").textContent="No se pudo activar el micrófono. Revisa los permisos del navegador.";
+    console.error("No se pudo activar el micrófono:",error);
+    return;
+  }
+  pendingCalls.splice(0).forEach(call=>acceptVoiceCall(call));
+  updateVoiceButton();
+  $("voiceStatus").textContent="Micrófono activo; esperando a los demás.";
+  syncVoicePeers();
+  if(send)send({voice:true});
+}
+function stopVoice(){
+  pendingCalls.splice(0).forEach(call=>call.close());
+  voiceCalls.forEach(call=>call.close());
+  voiceCalls.clear();
+  voiceAudioElements.clear();
+  $("voiceAudio").replaceChildren();
+  if(localStream)localStream.getTracks().forEach(track=>track.stop());
+  localStream=null;
+  updateVoiceButton();
+  $("voiceStatus").textContent="Activa el micrófono para hablar con los demás.";
+}
+$("voiceToggle").onclick=()=>localStream?stopVoice():void startVoice();
+$("chatSend").onclick=()=>{
+  const text=$("chatInput").value.trim();
+  if(!text)return;
+  send({chat:text});
+  $("chatInput").value="";
+};
+$("chatInput").onkeydown=event=>{if(event.key==="Enter")$("chatSend").click()};
+$("next").onclick=next;
+$("word").onclick=()=>{hide=!hide;render(view)};
+$("word").onkeydown=event=>{
+  if(event.key==="Enter"||event.key===" "){event.preventDefault();$("word").click()}
+};
+$("clueSend").onclick=()=>{
+  const word=$("clueInput").value.trim();
+  if(!word)return;
+  send({clue:word});
+};
+$("clueInput").onkeydown=event=>{if(event.key==="Enter")$("clueSend").click()};
+$("name").onkeydown=event=>{if(event.key==="Enter")$( $("code").value?"enter":"create").click()};
+$("code").onkeydown=event=>{if(event.key==="Enter")$("enter").click()};
+$("copy").onclick=async()=>{
+  const invite=new URL(location.href);
+  invite.search="";invite.hash="";invite.searchParams.set("room",code);
+  const inviteUrl=invite.toString();
+  let copied=false;
+  try{
+    await navigator.clipboard.writeText(inviteUrl);
+    copied=true;
+  }catch{
+    const field=document.createElement("textarea");
+    field.value=inviteUrl;document.body.append(field);field.select();
+    try{copied=document.execCommand("copy")}finally{field.remove()}
+  }
+  if(copied){
+    $("copy").textContent="¡Enlace copiado!";
+    setTimeout(()=>{$("copy").textContent="Copiar enlace de invitación"},1500);
+  }else{
+    window.prompt("No se pudo copiar automáticamente. Copia este enlace:",inviteUrl);
+    $("copy").textContent="Copia el enlace del cuadro de diálogo.";
+  }
+};
+const invitedRoom=new URLSearchParams(location.search).get("room");
+if(invitedRoom)$("code").value=invitedRoom.toUpperCase().slice(0,5);
+const melody=[
+  523.25,659.25,783.99,659.25,523.25,659.25,783.99,659.25,
+  440,523.25,659.25,523.25,440,523.25,659.25,523.25,
+  440,523.25,698.46,523.25,440,523.25,698.46,523.25,
+  392,493.88,587.33,493.88,392,493.88,587.33,493.88
+];
+const bass=[130.81,110,87.31,98];
+function playTone(frequency,start,duration,type,volume){
+  const oscillator=audioContext.createOscillator();
+  const envelope=audioContext.createGain();
+  oscillator.type=type;
+  oscillator.frequency.setValueAtTime(frequency,start);
+  envelope.gain.setValueAtTime(.0001,start);
+  envelope.gain.exponentialRampToValueAtTime(volume,start+.025);
+  envelope.gain.exponentialRampToValueAtTime(.0001,start+duration);
+  oscillator.connect(envelope);envelope.connect(audioContext.destination);
+  oscillator.start(start);oscillator.stop(start+duration+.03);
+}
+function playMusicStep(){
+  if(!audioContext)return;
+  const start=audioContext.currentTime+.04;
+  const note=melody[musicStep%melody.length];
+  if(note)playTone(note,start,.24,"triangle",.025);
+  if(musicStep%8===0)playTone(bass[Math.floor(musicStep/8)%bass.length],start,2.15,"sine",.018);
+  musicStep++;
+}
+function stopMusic(){
+  if(musicTimer!==null){clearInterval(musicTimer);musicTimer=null}
+  const context=audioContext;audioContext=null;
+  if(context&&context.state!=="closed")context.close().catch(error=>console.error("No se pudo cerrar el audio:",error));
+  $("music").textContent="♫ Música: apagada";
+  $("music").setAttribute("aria-pressed","false");
+}
+async function startMusic(){
+  if(audioContext||document.hidden)return;
+  const button=$("music");
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContextClass){
+    button.textContent="Música no disponible";
+    button.title="Tu navegador no admite música generada";
+    return;
+  }
+  let context;
+  try{
+    context=new AudioContextClass();audioContext=context;
+    await context.resume();
+    if(audioContext!==context||document.hidden){await context.close();return}
+    musicStep=0;playMusicStep();
+    musicTimer=setInterval(playMusicStep,280);
+    button.textContent="♫ Música: encendida";button.setAttribute("aria-pressed","true");
+  }catch(error){
+    if(audioContext===context){
+      audioContext=null;
+      if(context&&context.state!=="closed")await context.close();
+    }
+    button.textContent="No se pudo activar la música";
+    button.title="Vuelve a pulsar para intentarlo de nuevo";
+    console.error("No se pudo activar la música:",error);
+  }
+}
+$("music").onclick=()=>audioContext?stopMusic():void startMusic();
+function startMusicOnFirstInteraction(event){
+  document.removeEventListener("pointerdown",startMusicOnFirstInteraction);
+  document.removeEventListener("keydown",startMusicOnFirstInteraction);
+  if(!event.target.closest("#music"))void startMusic();
+}
+document.addEventListener("pointerdown",startMusicOnFirstInteraction);
+document.addEventListener("keydown",startMusicOnFirstInteraction);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopMusic()});
+window.addEventListener("pagehide",stopMusic);
+window.addEventListener("beforeunload",stopMusic);
+window.addEventListener("pagehide",stopVoice);
+window.addEventListener("beforeunload",stopVoice);
+</script>
+</body>
+</html>
